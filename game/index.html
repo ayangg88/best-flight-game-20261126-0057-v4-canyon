@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canyon Dawn Run — a dawn desert canyon flight game</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a120c;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f5e6c8; }
+  #app, #app canvas { position: fixed; inset: 0; display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .panel {
+    position: absolute; padding: 12px 14px; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(20,14,10,0.62), rgba(20,14,10,0.38));
+    border: 1px solid rgba(245,230,200,0.28);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+  }
+  #flight-panel { top: 14px; left: 14px; min-width: 210px; }
+  #mission-panel { top: 14px; right: 14px; min-width: 230px; text-align: right; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
+  .row.big { font-size: 19px; }
+  .row span { opacity: 0.75; font-size: 11px; letter-spacing: 0.12em; width: 44px; }
+  .row b { font-variant-numeric: tabular-nums; }
+  .row i { font-style: normal; opacity: 0.7; font-size: 12px; }
+  .bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.18); overflow: hidden; }
+  .bar > div { height: 100%; width: 50%; background: #ffc93c; border-radius: 4px; transition: width 0.2s; }
+  #hud-mission { font-weight: 700; font-size: 15px; }
+  #hud-objective { font-size: 12px; opacity: 0.85; margin: 4px 0 6px; max-width: 260px; }
+  #hud-message {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    font-size: 15px; font-weight: 600; text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    background: rgba(20,14,10,0.45); padding: 8px 16px; border-radius: 999px;
+    border: 1px solid rgba(245,230,200,0.22); backdrop-filter: blur(6px);
+    max-width: 70vw; text-align: center;
+  }
+  #hud-centre {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%);
+    font-size: 22px; opacity: 0.55; text-shadow: 0 1px 6px rgba(0,0,0,0.8);
+  }
+  #dials {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    width: min(640px, 72vw); height: auto; pointer-events: none;
+  }
+  #hud-damage { position: absolute; right: 16px; bottom: 140px; font-size: 12px;
+    letter-spacing: 0.1em; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 30%, rgba(60,25,8,0.55), rgba(10,6,4,0.82));
+    backdrop-filter: blur(3px);
+  }
+  .overlay h1 { font-size: clamp(34px, 6vw, 64px); letter-spacing: 0.08em; color: #ffc93c;
+    text-shadow: 0 4px 30px rgba(255,120,40,0.5); }
+  .overlay h2 { font-size: 30px; color: #ffc93c; margin-bottom: 8px; }
+  .overlay .sub { margin: 10px 0 22px; font-size: 16px; opacity: 0.9; max-width: 560px; }
+  .cards { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .card {
+    pointer-events: auto; cursor: pointer; width: 250px; text-align: left;
+    padding: 16px; border-radius: 16px; color: #f5e6c8;
+    background: linear-gradient(160deg, rgba(70,32,12,0.85), rgba(25,14,8,0.85));
+    border: 1px solid rgba(255,201,60,0.45); font-family: inherit;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .card:hover { transform: translateY(-3px); border-color: #ffc93c; }
+  .card b { display: block; font-size: 17px; margin-bottom: 6px; color: #ffc93c; }
+  .card span { display: block; font-size: 13px; line-height: 1.45; opacity: 0.9; min-height: 56px; }
+  .card i { display: block; margin-top: 8px; font-size: 12px; opacity: 0.65; font-style: normal; }
+  .keys { margin-top: 20px; font-size: 13px; opacity: 0.85; }
+  .keys.dim { opacity: 0.55; margin-top: 8px; }
+  .overlay button:not(.card) {
+    pointer-events: auto; cursor: pointer; margin-top: 16px; padding: 10px 22px;
+    border-radius: 999px; border: none; font: inherit; font-weight: 700;
+    background: #ffc93c; color: #241304;
+  }
+  #pause, #end { display: none; }
+  #end p { max-width: 520px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud"></div>
+<div class="overlay" id="menu"></div>
+<div class="overlay" id="pause"><h2>Paused</h2><p>Press P to keep flying. The canyon waits, the dawn does not.</p></div>
+<div class="overlay" id="end"></div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
